@@ -328,9 +328,10 @@ What each button does in the app (the same as its keyboard shortcut):
 | `mic` | — | — | record / send* |
 | `accessibility` | — | visually challenged mode | switch to visually challenged mode (Standard chat) |
 
-\* Done by the app only when it uses the device's own microphone/speaker (`CIVI_APP_AUDIO=true`). With the
-ESP32 in charge of audio (`CIVI_APP_AUDIO=false`), the ESP32 records and plays itself and reports `status`;
-the app shows that status and the conversation. Several presses arriving together are handled one at a time,
+\* `mic` records in the app only with `CIVI_APP_AUDIO=true`; otherwise the ESP32 records and reports `status`.
+`repeat`/`confirm` play in the app when `CIVI_APP_SPEAKER=true`. **Final kiosk setup (2026-12-01):** the ESP32
+records, the app speaks (on a Bluetooth speaker paired with the phone): the app automatically speaks each new
+answer to a kiosk voice question. (Playing Bluetooth audio from the ESP32 itself ran out of memory with Wi-Fi.) Several presses arriving together are handled one at a time,
 each after the previous one has taken effect on screen.
 
 ### What the ESP32 does (reference: `backend/app/scripts/fake_esp32.py`)
@@ -338,11 +339,10 @@ each after the previous one has taken effect on screen.
 1. **Mic, 1st press:** stop playback, report `status: recording`, record 16 kHz 16-bit mono (stop at 60 s).
 2. **Mic, 2nd press:** report `processing`; `GET /kiosks/{id}/session`; stream the WAV to `POST /voice/query`
    (chunked; the header's RIFF and data sizes may be `0xFFFFFFFF` because the length isn't known yet);
-   report `speaking`; play `audio.summary_url`; report `idle`.
-3. **Repeat:** play the last played audio again (after a restart: the latest answer's summary, found with
-   `GET /sessions/{id}/messages`).
-4. **Confirm:** play `.../voice/audio/{session}/{seq}?variant=full` of the latest answer. A long Tamil answer
-   can take ~20 s to generate the first time.
+   report `idle`; the app shows the answer and speaks it.
+3. **Repeat / Confirm:** the app plays the summary again / the full answer (`?variant=full`). A long Tamil
+   answer can take ~20 s to generate the first time. (`fake_esp32.py` can also play them itself, from the
+   earlier design where the ESP32 owned the speaker.)
 
 ---
 

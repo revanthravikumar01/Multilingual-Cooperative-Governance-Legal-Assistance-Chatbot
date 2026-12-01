@@ -190,6 +190,11 @@ class AnswerService:
         )
         try:
             reply = self._llm.generate_json(system, turns, ANSWER_SCHEMA)
+            if _has_foreign_script(reply):
+                # The small model occasionally drops a word in another alphabet into Tamil text
+                # (seen 2026-12-01: a Georgian word). Ask once more.
+                log.warning("answer contained letters from an unexpected alphabet; asking again")
+                reply = self._llm.generate_json(system, turns, ANSWER_SCHEMA)
         except TemporaryServiceError as exc:
             raise ApiError(502, "upstream_error",
                            "The answer service is busy right now. Please try again in a minute.") from exc
@@ -262,6 +267,21 @@ def _question_turn(question: str, evidence: list) -> str:
 # ---------- backend checks (Decision 9) ----------
 
 
+# Letters expected in answers: Tamil, Latin (English terms), digits, punctuation, symbols like ₹.
+# Anything else (Georgian, Devanagari, Cyrillic, ...) is a model slip.
+_FOREIGN_LETTER = re.compile(r"[^\u0000-\u024F\u0B80-\u0BFF\u2000-\u206F\u20B9\u2190-\u21FF\u2022\u25A0-\u25FF\s]")
+
+
+def _has_foreign_script(reply: dict) -> bool:
+    return any(_FOREIGN_LETTER.search(str(reply.get(field) or "")) for field in ("answer", "spoken_summary"))
+
+
+def _drop_foreign_words(text: str) -> str:
+    """Remove whole words that contain letters from an unexpected alphabet."""
+    cleaned = re.sub(r"\S*" + _FOREIGN_LETTER.pattern + r"\S*", "", text)
+    return re.sub(r"[ 	]{2,}", " ", cleaned)
+
+
 def check_reply(reply: dict, evidence: list, language: str) -> AnswerResult:
     """Validate Gemini's JSON against the evidence and build the final, citation-checked answer."""
     status = reply.get("status")
@@ -270,7 +290,7 @@ def check_reply(reply: dict, evidence: list, language: str) -> AnswerResult:
     if status != "answered":
         return AnswerResult(answer=NOT_AVAILABLE[language], status="insufficient_evidence")
 
-    answer = str(reply.get("answer") or "").strip()
+    answer = _drop_foreign_words(str(reply.get("answer") or "")).strip()
     by_number = {e.citation["number"]: e for e in evidence}
 
     # Sources actually used: markers in the text (in order) plus the declared list; unknown numbers dropped.
@@ -298,7 +318,7 @@ def check_reply(reply: dict, evidence: list, language: str) -> AnswerResult:
     answer = _MARKER.sub(rewrite, answer).strip()
     citations = [build_citation(renumber[old], by_number[old].metadata, language) for old in order]
 
-    spoken = _MARKER.sub("", str(reply.get("spoken_summary") or "")).strip()
+    spoken = _MARKER.sub("", _drop_foreign_words(str(reply.get("spoken_summary") or ""))).strip()
     if len(answer) < SPOKEN_SUMMARY_MIN_ANSWER_CHARS or not spoken:
         spoken = None
 

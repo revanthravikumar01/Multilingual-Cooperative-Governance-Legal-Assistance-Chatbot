@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'language_selection_screen.dart';
@@ -247,14 +248,15 @@ class _StandardChatbotViewState extends State<StandardChatbotView>
       _conversation.showDeviceStatus(event.status!);
       return;
     }
-    final appAudio = _conversation.appAudioEnabled;
+    final appMic = _conversation.appAudioEnabled;
+    final appSpeaker = _conversation.appSpeakerEnabled;
     switch (event.button) {
       case 'mic':
-        if (appAudio) handlePhysicalVoiceSelectorPress();
+        if (appMic) handlePhysicalVoiceSelectorPress(); // otherwise the ESP32 records itself
       case 'repeat':
-        if (appAudio) handlePhysicalRepeatVoicePress();
+        if (appSpeaker) handlePhysicalRepeatVoicePress();
       case 'confirm':
-        if (appAudio) handlePhysicalConfirmPress();
+        if (appSpeaker) handlePhysicalConfirmPress();
       case 'back':
         handlePhysicalBackPress();
       case 'language':
@@ -781,7 +783,7 @@ class _StandardChatbotViewState extends State<StandardChatbotView>
                 child: Icon(Icons.fiber_manual_record, color: Colors.white, size: isCompactHeight ? 14 : 16),
               )
             else
-              Icon(icon, color: Colors.white, size: isCompactHeight ? 14 : 16),
+              CiviStatusIcon(status: _voiceStatus, icon: icon, size: isCompactHeight ? 14 : 16),
             SizedBox(width: isCompactHeight ? 8 : 10),
             Expanded(
               child: Text(
@@ -1196,14 +1198,15 @@ class _VisuallyChallengedChatbotViewState
       _conversation.showDeviceStatus(event.status!);
       return;
     }
-    final appAudio = _conversation.appAudioEnabled;
+    final appMic = _conversation.appAudioEnabled;
+    final appSpeaker = _conversation.appSpeakerEnabled;
     switch (event.button) {
       case 'mic':
-        if (appAudio) handlePhysicalVoiceSelectorPress();
+        if (appMic) handlePhysicalVoiceSelectorPress(); // otherwise the ESP32 records itself
       case 'repeat':
-        if (appAudio) handlePhysicalRepeatVoicePress();
+        if (appSpeaker) handlePhysicalRepeatVoicePress();
       case 'confirm':
-        if (appAudio) handlePhysicalConfirmPress();
+        if (appSpeaker) handlePhysicalConfirmPress();
       case 'back':
         handlePhysicalBackPress();
       case 'language':
@@ -1597,7 +1600,7 @@ class _VisuallyChallengedChatbotViewState
                 child: Icon(Icons.fiber_manual_record, color: Colors.white, size: isCompactHeight ? 16 : 20),
               )
             else
-              Icon(icon, color: Colors.white, size: isCompactHeight ? 16 : 20),
+              CiviStatusIcon(status: _voiceStatus, icon: icon, size: isCompactHeight ? 16 : 20),
             SizedBox(width: isCompactHeight ? 8 : 12),
             Expanded(
               child: Text(
@@ -1988,6 +1991,89 @@ class _CiviListeningVisualState extends State<CiviListeningVisual>
 
     return IgnorePointer(
       child: visualContent,
+    );
+  }
+}
+
+
+/// Status-bar icon that moves while something is happening, so it's clear whether CIVI is working:
+/// a spinner while the answer is being prepared, sound-wave bars while an answer is being spoken.
+class CiviStatusIcon extends StatelessWidget {
+  const CiviStatusIcon({super.key, required this.status, required this.icon, required this.size});
+
+  final VoiceHardwareStatus status;
+  final IconData icon;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    switch (status) {
+      case VoiceHardwareStatus.processing:
+        return SizedBox(
+          width: size,
+          height: size,
+          child: const CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+        );
+      case VoiceHardwareStatus.speaking:
+      case VoiceHardwareStatus.replaying:
+        return CiviSoundWave(height: size, color: Colors.white);
+      default:
+        return Icon(icon, color: Colors.white, size: size);
+    }
+  }
+}
+
+/// Five bars moving up and down like a sound meter, shown while an answer is being spoken.
+/// It is only on screen while the audio player is actually playing.
+class CiviSoundWave extends StatefulWidget {
+  const CiviSoundWave({super.key, required this.height, this.color = Colors.white});
+
+  final double height;
+  final Color color;
+
+  @override
+  State<CiviSoundWave> createState() => _CiviSoundWaveState();
+}
+
+class _CiviSoundWaveState extends State<CiviSoundWave> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const bars = 5;
+    final barWidth = widget.height / 5;
+    return Semantics(
+      label: 'Speaking',
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) => SizedBox(
+          height: widget.height,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              for (var i = 0; i < bars; i++)
+                Container(
+                  width: barWidth,
+                  margin: EdgeInsets.symmetric(horizontal: barWidth * 0.25),
+                  height: widget.height *
+                      (0.3 + 0.7 * (0.5 + 0.5 * math.sin(2 * math.pi * (_controller.value + i * 0.21)))),
+                  decoration: BoxDecoration(
+                    color: widget.color,
+                    borderRadius: BorderRadius.circular(barWidth),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

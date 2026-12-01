@@ -56,7 +56,10 @@ To bridge the information gap between cooperative institutions and ordinary citi
    |---|---|---|
    | `CIVI_API_BASE_URL` | (required) | The laptop's backend address |
    | `CIVI_KIOSK_ID` | `kiosk-1` | Links the app's conversation to the kiosk's ESP32 (it finds it with `GET /kiosks/{id}/session`) |
-   | `CIVI_APP_AUDIO` | `true` | Use the phone's own microphone and speaker for voice. Set `false` once the ESP32 handles audio |
+   | `CIVI_APP_AUDIO` | `true` | Use the phone's own microphone for voice questions. `false` when the kiosk's ESP32 records |
+   | `CIVI_APP_SPEAKER` | same as `CIVI_APP_AUDIO` | The app speaks the answers (also for questions asked at the ESP32). Kiosk: `true`, with a Bluetooth speaker paired to the phone |
+
+   **Kiosk (ESP32 + app):** `--dart-define=CIVI_APP_AUDIO=false --dart-define=CIVI_APP_SPEAKER=true` (see `esp32/README.md`).
 
    On Windows, building the app needs **Developer Mode** (Settings → System → For developers), because the
    audio plugins need symbolic links.

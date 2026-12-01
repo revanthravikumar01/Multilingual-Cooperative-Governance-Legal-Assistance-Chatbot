@@ -24,7 +24,7 @@ from app.services.embedding_service import Embedder
 from app.services.vector_store import StoredChunk, VectorStore
 from app.utils.legal_chunker import section_key
 from app.utils.retry import PermanentServiceError, TemporaryServiceError
-from app.utils.text_utils import jaccard, tokenize
+from app.utils.text_utils import jaccard, tokenize, term_groups
 
 log = logging.getLogger("civi.retrieval")
 
@@ -220,11 +220,13 @@ class RetrievalService:
         title = chunk.metadata.get("section_title") or ""
         chunk_tokens = set(tokenize(f"{title} {chunk.text}"))
         title_tokens = set(tokenize(title))
-        size = len(query_tokens) or 1
+        # A question word counts if the passage has it or one of its legal synonyms ("join" -> "member").
+        groups = term_groups(query_tokens)
+        size = len(groups) or 1
         score = (
             W_SIMILARITY * chunk.similarity
-            + W_KEYWORDS * len(query_tokens & chunk_tokens) / size
-            + W_TITLE * len(query_tokens & title_tokens) / size
+            + W_KEYWORDS * sum(1 for g in groups if g & chunk_tokens) / size
+            + W_TITLE * sum(1 for g in groups if g & title_tokens) / size
         )
         if section_match:
             score += SECTION_MATCH_BOOST

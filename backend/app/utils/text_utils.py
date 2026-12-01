@@ -56,3 +56,38 @@ def jaccard(a: set[str], b: set[str]) -> float:
     if not a or not b:
         return 0.0
     return len(a & b) / len(a | b)
+
+
+# Everyday words people use -> the words the Acts and Rules use. A question word counts as found in a
+# passage if the passage has the word or one of these (e.g. "join" -> "admitted as a member").
+# Found 2026-12-01: "How to join a co-operative society?" ranked unrelated rules that literally say
+# "join" above Section 20 (admission of members), and the answer was "not available".
+_LEGAL_SYNONYMS = {
+    "join": "member membership admission admitted",
+    "joining": "member membership admission admitted",
+    "become": "member membership admission",
+    "leave": "withdrawal withdraw resignation cessation",
+    "quit": "withdrawal withdraw resignation cessation",
+    "resign": "resignation withdrawal",
+    "remove": "removal expulsion expelled disqualification",
+    "kick": "expulsion expelled removal",
+    "expel": "expulsion expelled",
+    "close": "winding liquidation dissolution",
+    "shut": "winding liquidation dissolution",
+    "dissolve": "dissolution winding liquidation",
+    "start": "registration register formation",
+    "form": "registration register formation",
+    "fee": "fees charge entrance",
+    "complaint": "dispute arbitration appeal",
+    "problem": "dispute arbitration",
+    "boss": "president chairman",
+    "head": "president chairman",
+    "money": "funds fund capital",
+    "check": "audit inspection inquiry",
+}
+_SYNONYM_GROUPS = {_stem(k): {_stem(w) for w in v.split()} for k, v in _LEGAL_SYNONYMS.items()}
+
+
+def term_groups(tokens: set[str]) -> list[set[str]]:
+    """Each question word with its legal synonyms: [{"join", "member", "admission", ...}, ...]."""
+    return [{t} | _SYNONYM_GROUPS.get(t, set()) for t in sorted(tokens)]

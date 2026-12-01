@@ -360,3 +360,30 @@ def test_gemini_client_retries_a_dropped_connection():
 
     assert _client(handler).generate_json("S", [("user", "q")], {}) == {"ok": True}
     assert calls["n"] == 2
+
+
+def test_foreign_alphabet_word_triggers_retry_then_is_removed():
+    bad = {"status": "answered", "answer": "செயலாளர் அல்லது აღმასრულებელი தலைவர் [1].",
+           "spoken_summary": "", "used_sources": [1]}
+    good = {"status": "answered", "answer": "செயலாளர் அல்லது தலைவர் [1].", "spoken_summary": "", "used_sources": [1]}
+
+    class TwoReplies(FakeLLM):
+        def generate_json(self, system_instruction, turns, schema):
+            self.calls.append(1)
+            return bad if len(self.calls) == 1 else good
+
+    retrieval = FakeRetrieval(default=EVIDENCE)
+    llm = TwoReplies()
+    result = AnswerService(lambda: retrieval, llm).answer("கேள்வி", "ta", [])
+    assert len(llm.calls) == 2 and result.answer == "செயலாளர் அல்லது தலைவர் [1]."
+
+    # Still there after the retry: the stray word is removed, the rest is kept.
+    class AlwaysBad(FakeLLM):
+        def generate_json(self, system_instruction, turns, schema):
+            return bad
+
+    result = AnswerService(lambda: retrieval, AlwaysBad()).answer("கேள்வி", "ta", [])
+    assert result.answer == "செயலாளர் அல்லது தலைவர் [1]."
+    # English, Tamil, digits and ₹ are all fine.
+    from app.services.answer_service import _has_foreign_script
+    assert not _has_foreign_script({"answer": "Section 20(2): ₹500 fee — பிரிவு 20 “quoted”"})

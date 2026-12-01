@@ -99,7 +99,11 @@ class CiviConversation extends ChangeNotifier {
   ({int seq, bool full})? _lastPlayed;
 
   bool get isTamil => language == 'ta';
+  /// The app's microphone records questions (otherwise the kiosk's ESP32 does).
   bool get appAudioEnabled => CiviAudio.enabled;
+
+  /// The app plays spoken answers (also for questions asked at the kiosk's ESP32).
+  bool get appSpeakerEnabled => CiviAudio.speakerEnabled;
 
   String _t(String en, String ta) => isTamil ? ta : en;
 
@@ -137,9 +141,12 @@ class CiviConversation extends ChangeNotifier {
       final fresh = await _api.messagesAfter(sessionId, _lastSeq);
       if (fresh.isEmpty || _disposed) return;
       messages.removeWhere((m) => m.pending);
+      int? kioskAnswer;
       for (final m in fresh) {
         if (m.seq <= _lastSeq) continue;
         _lastSeq = m.seq;
+        // An answer to a question asked at the kiosk's microphone: the app speaks it (Decision 14).
+        if (!m.isUser && m.isVoice && !appAudioEnabled && appSpeakerEnabled) kioskAnswer = m.seq;
         messages.add(CiviChatMessage(
           text: m.text,
           isUser: m.isUser,
@@ -151,6 +158,7 @@ class CiviConversation extends ChangeNotifier {
         ));
       }
       _notify();
+      if (kioskAnswer != null) unawaited(_play(kioskAnswer));
     } on CiviApiException catch (e) {
       if (e.sessionExpired) _sessionId = null; // 30 minutes without activity (Decision 31)
     } catch (_) {
@@ -302,6 +310,7 @@ class CiviConversation extends ChangeNotifier {
     _recordTimer?.cancel();
     switch (deviceStatus) {
       case 'recording':
+        unawaited(_audio.stopPlayback()); // the kiosk microphone interrupts playback (Decision 18)
         recordingSeconds = 0;
         _recordTimer = Timer.periodic(const Duration(seconds: 1), (_) {
           recordingSeconds++;
@@ -315,8 +324,11 @@ class CiviConversation extends ChangeNotifier {
         status = VoiceHardwareStatus.speaking;
         waitingForAnswer = false;
       default:
-        status = VoiceHardwareStatus.idle;
         waitingForAnswer = false;
+        // Keep showing "speaking" while the app itself is playing the answer.
+        if (status != VoiceHardwareStatus.speaking && status != VoiceHardwareStatus.replaying) {
+          status = VoiceHardwareStatus.idle;
+        }
     }
     _notify();
   }
@@ -329,7 +341,7 @@ class CiviConversation extends ChangeNotifier {
   }
 
   Future<void> _play(int seq, {bool full = false, bool replay = false}) async {
-    if (!appAudioEnabled || seq <= 0) return; // the ESP32 speaks instead (Phase 7)
+    if (!appSpeakerEnabled || seq <= 0) return; // the app has no speaker role in this setup
     final sessionId = _sessionId;
     if (sessionId == null) return;
     _lastPlayed = (seq: seq, full: full);
@@ -338,8 +350,16 @@ class CiviConversation extends ChangeNotifier {
       await _audio.play(_api.audioUrl(sessionId, seq, full: full));
     } catch (e) {
       _setStatus(VoiceHardwareStatus.idle);
-      onNotice?.call(_t('Could not play the spoken answer. Is the speech service running?',
-          'பதிலை ஒலிக்க முடியவில்லை. பேச்சு சேவை இயங்குகிறதா?'));
+      final blockedByBrowser = kIsWeb && e.toString().contains('NotAllowedError');
+      if (blockedByBrowser) {
+        // Browsers only allow sound after someone clicks or types on the page once.
+        // (The phone app has no such rule.) After one click, Repeat plays the answer.
+        onNotice?.call(_t('Click anywhere on this page once to allow sound, then press Repeat.',
+            'ஒலியை அனுமதிக்க இந்தப் பக்கத்தில் ஒருமுறை கிளிக் செய்து, பின் Repeat அழுத்தவும்.'));
+      } else {
+        onNotice?.call(_t('Could not play the spoken answer. Is the speech service running?',
+            'பதிலை ஒலிக்க முடியவில்லை. பேச்சு சேவை இயங்குகிறதா?'));
+      }
     }
   }
 

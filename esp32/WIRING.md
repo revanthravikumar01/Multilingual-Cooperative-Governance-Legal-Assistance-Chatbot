@@ -17,21 +17,14 @@ Unplug the USB cable while you wire. Double-check 3V3 vs VIN before powering on:
 | WS | **D25** (GPIO 25) | word select |
 | SD | **D33** (GPIO 33) | audio data into the ESP32 |
 
-## 2. Speaker amplifier — MAX98357A (I2S output)
+## 2. Speaker — played by the app (no wires to the ESP32)
 
-| MAX98357A pin | ESP32 / speaker | Note |
-|---|---|---|
-| VIN | **VIN** (5 V from USB) | louder than 3.3 V |
-| GND | **GND** | |
-| BCLK | **D27** (GPIO 27) | bit clock |
-| LRC | **D14** (GPIO 14) | word select (a short click at power-on is normal) |
-| DIN | **D13** (GPIO 13) | audio data from the ESP32 |
-| SD | not connected | amplifier on, mono mix |
-| GAIN | not connected | 9 dB gain |
-| Speaker + / − | speaker (4–8 Ω, ≤ 3 W) | the two screw terminals |
+Final setup (2026-12-01): spoken answers are played by the **app**, on a Bluetooth speaker (JBL Go 3, CMF
+Buds 2a, ...) **paired with the phone or laptop showing the app**. The ESP32 has no speaker.
 
-The microphone and amplifier use the ESP32's **two separate I2S units**, so recording and playback don't share
-pins.
+Why: playing Bluetooth audio from the ESP32 worked on its own, but together with Wi-Fi it left only
+11–22 KB of memory and the board crashed three times in one test. Without Bluetooth it has ~200 KB free.
+GPIO 27, 14 and 13 (first planned for a MAX98357A amplifier) are free.
 
 ## 3. Six buttons (push buttons to GND)
 
@@ -47,13 +40,14 @@ ESP32's internal pull-up resistors). Order and names follow the handover's six-b
 | 5. Microphone | **D18** (GPIO 18) |
 | 6. Visually Challenged | **D4** (GPIO 4) |
 
-All six are on the same side of the board (the side with **3V3** at the end). The microphone and amplifier pins
-are all on the other side (the side with **VIN**).
+All six are on the same side of the board (the side with **3V3** at the end). The microphone pins are on the
+other side (the side with **VIN**). **Tested 2026-12-01: all six buttons are detected.**
 
 ## 4. Status light
 
 The board's built-in blue LED (**D2**, GPIO 2) shows the state; no wiring needed:
-on = recording, slow blink = answering, fast blink = no Wi-Fi.
+steady = recording, slow blink = answering, quick flicker = error, fast blink = no Wi-Fi,
+short blink every 3 s = ready.
 
 ## Pins deliberately not used
 
@@ -66,10 +60,8 @@ on = recording, slow blink = answering, fast blink = no Wi-Fi.
 
 ## Power
 
-- USB from the laptop powers the ESP32, the microphone (3V3) and the amplifier (VIN).
-- A 3 W speaker at full volume can draw more than a laptop USB port gives, which makes the ESP32 restart
-  ("brownout"). If that happens, use a 5 V 2 A phone charger or a powered USB hub, or keep the volume moderate.
-- All GND pins must be connected together (ESP32, microphone, amplifier, buttons).
+- USB from the laptop powers the ESP32 and the microphone (3V3).
+- All GND pins must be connected together (ESP32, microphone, buttons).
 
 ## Summary
 
@@ -78,9 +70,9 @@ on = recording, slow blink = answering, fast blink = no Wi-Fi.
    INMP441 SD  -> D33        D23 <- Language
    INMP441 WS  -> D25        D22 <- Confirm
    INMP441 SCK -> D26        D21 <- Back
-   AMP BCLK    <- D27        D19 <- Repeat Voice
-   AMP LRC     <- D14        D18 <- Microphone
-   AMP DIN     <- D13        D4  <- Visually Challenged
-   AMP VIN     <- VIN        3V3 -> INMP441 VDD
+                             D19 <- Repeat Voice
+   (speaker: via the app)    D18 <- Microphone
+                             D4  <- Visually Challenged
+                             3V3 -> INMP441 VDD
    all GND     -- GND        GND -- all GND, INMP441 L/R, buttons' other legs
 ```

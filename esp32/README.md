@@ -1,28 +1,55 @@
 # CIVI kiosk ESP32 (Phase 7)
 
-Status on 2026-11-26: **not wired yet.** The backend and the app side of the kiosk buttons are ready and tested
-with a laptop stand-in for the ESP32; the firmware is written after the hardware is wired to the plan.
+Status 2026-12-01: **working end to end.** Kiosk buttons control the app; the Microphone button records a
+question on the INMP441 and streams it to the backend over Wi-Fi; the answer appears in the app, which
+speaks it on a Bluetooth speaker paired with the phone/laptop. Wiring: [WIRING.md](WIRING.md).
 
-1. **Wire** the board following [WIRING.md](WIRING.md) (ESP32 DevKit V1, 30-pin).
-2. **Firmware** (next step): PlatformIO project in this folder, built and tested part by part —
-   speaker → microphone → buttons → Wi-Fi + backend. Wi-Fi name/password go in a git-ignored `secrets.h`.
-3. **Run the app** with the ESP32 in charge of audio:
+## Firmware (PlatformIO, this folder)
+
+1. Copy `include/secrets.example.h` to `include/secrets.h` and fill in the Wi-Fi (2.4 GHz). Git ignores it.
+2. **Put the board in download mode** (this board's automatic mode doesn't work): hold **BOOT**, press and
+   release **EN**, release **BOOT**. Then:
 
    ```powershell
-   flutter run --dart-define=CIVI_API_BASE_URL=http://<laptop-ip>:8000 --dart-define=CIVI_APP_AUDIO=false
+   ~\.platformio\penv\Scripts\pio.exe run -t upload --upload-port COM6
    ```
+
+3. Tell it where the backend is (saved on the ESP32): open the Serial Monitor at **921600** baud and type
+
+   ```
+   server <laptop-wifi-ip>:8000
+   status
+   ```
+
+Source: `src/main.cpp` (buttons, recording flow, LED, USB commands), `src/mic.cpp` (INMP441 over I2S,
+16 kHz, offset removal), `src/backend.cpp` (button/status reports, chunked voice upload).
+
+## Run the whole kiosk
+
+1. Laptop: double-click `start_civi.cmd` (backend + speech service).
+2. App with the ESP32 in charge of the microphone and the app speaking:
+
+   ```powershell
+   flutter run --dart-define=CIVI_API_BASE_URL=http://<laptop-ip>:8000 --dart-define=CIVI_APP_AUDIO=false --dart-define=CIVI_APP_SPEAKER=true
+   ```
+
+   For a laptop demo in Chrome: build with the same `--dart-define`s (`flutter build web ...`), then
+   `backend\.venv\Scripts\python.exe -m app.scripts.serve_web` (no caching) and open
+   http://localhost:8080. **Click the page once** (browsers block sound until then).
+   Keep only **one** copy of the app open: copies with the same kiosk ID take each other's conversation.
+
+## Lessons from testing (2026-12-01)
+
+- Bluetooth audio from the ESP32 + Wi-Fi does not fit in this board's memory (crashes); hence the app plays.
+- `WiFiClient::setTimeout` takes **milliseconds** on Arduino-ESP32 3.x.
+- INMP441: data on the left slot; a shift of 16 (not 14) avoids clipping; a small DC offset is removed.
+- Board's automatic download mode doesn't work: `board_upload.before_reset = no-reset` + manual BOOT/EN.
 
 ## Testing without the ESP32
 
-`backend/app/scripts/fake_esp32.py` behaves exactly like the planned firmware (button presses, status reports,
-streamed recordings, playback). With the backend, speech service and app running:
+`backend/app/scripts/fake_esp32.py` sends the same button presses, status reports and streamed recordings:
 
 ```powershell
 cd backend
 .\.venv\Scripts\python.exe -m app.scripts.fake_esp32 --wav C:\path\to\question.wav
 ```
-
-Then type `l` (Language), `y` (Confirm), `b` (Back), `r` (Repeat), `m` (Mic: press twice), `v` (Visually
-Challenged) and press Enter. The question WAV must be 16 kHz, 16-bit, mono.
-
-How the ESP32, backend and app talk to each other: `backend/API_CONTRACT.md`, "Hardware buttons" and "Voice".

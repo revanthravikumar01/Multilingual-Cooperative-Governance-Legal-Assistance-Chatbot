@@ -30,6 +30,8 @@ _TRANSLATE_INSTRUCTION = (
     "English words) into one clear English question. Keep the meaning exactly; do not answer it and "
     "do not add facts. Use standard legal terms, e.g. கூட்டுறவுச் சங்கம் = co-operative society, "
     "உறுப்பினர் = member, பொதுக்குழு = general body, தணிக்கை = audit, பதிவாளர் = Registrar. "
+    "Prefer the wording the Acts use: joining = admission as a member, removing a member = expulsion "
+    "(expel), leaving = withdrawal, closing a society = winding up, board = committee. "
     'Reply as JSON: {"english": "..."}.'
 )
 # 429 codes that waiting a few seconds cannot fix (daily quota, no credits).
