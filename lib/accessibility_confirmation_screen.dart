@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'language_selection_screen.dart';
+import 'services/civi_prompts.dart';
 import 'services/kiosk_buttons.dart';
 
 /// Supported accessibility modes in CIVI.
@@ -43,7 +44,6 @@ class _AccessibilityConfirmationScreenState
 
   bool _isAnnouncing = false;
   String? _announcementText;
-  Timer? _announcementTimer;
 
   // Background ambient animation
   late final AnimationController _bgController;
@@ -58,6 +58,13 @@ class _AccessibilityConfirmationScreenState
     super.initState();
     _kioskButtons = KioskButtons.instance.events.listen(_handleKioskButton);
     _language = widget.initialLanguage ?? CiviLanguage.english;
+    // After the first frame, when the language from the previous screen is known: tell the user
+    // (in that language) to press the Visually Challenged button, or Confirm to continue.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        CiviPrompts.instance.play(_language == CiviLanguage.english ? 'access_en' : 'access_ta');
+      }
+    });
 
     _bgController = AnimationController(
       vsync: this,
@@ -87,7 +94,7 @@ class _AccessibilityConfirmationScreenState
   @override
   void dispose() {
     _kioskButtons?.cancel();
-    _announcementTimer?.cancel();
+    CiviPrompts.instance.stop();
     _focusNode.dispose();
     _bgController.dispose();
     super.dispose();
@@ -133,14 +140,18 @@ class _AccessibilityConfirmationScreenState
           : 'பார்வைக் குறைபாடு உள்ளவர்களுக்கான பயன்முறை செயல்படுத்தப்பட்டது. CIVI-க்கு வரவேற்கிறோம்.';
     });
 
-    // Simulate spoken TTS announcement playback duration before proceeding to Chatbot
-    _announcementTimer = Timer(const Duration(milliseconds: 2400), () {
-      if (!mounted) return;
+    // Speak the announcement, then go to the chatbot (shown for at least 2.4 s when there is no sound).
+    Future.wait([
+      CiviPrompts.instance.play(_language == CiviLanguage.english ? 'vc_on_en' : 'vc_on_ta'),
+      Future<void>.delayed(const Duration(milliseconds: 2400)),
+    ]).then((_) {
+      if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
       _navigateToChatbot(CiviAccessibilityMode.visuallyChallenged);
     });
   }
 
   void _navigateToChatbot(CiviAccessibilityMode mode) {
+    CiviPrompts.instance.stop();
     // Attempt navigation to the Chatbot Interface route
     try {
       Navigator.of(context).pushNamed(
@@ -168,6 +179,7 @@ class _AccessibilityConfirmationScreenState
   /// Preserves the previously selected language.
   void handlePhysicalBackPress() {
     if (_isAnnouncing) return;
+    CiviPrompts.instance.stop();
     if (Navigator.of(context).canPop()) {
       Navigator.of(context).pop(_language);
     } else {

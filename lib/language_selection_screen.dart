@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'dart:async';
 import 'package:flutter/services.dart';
+import 'services/civi_prompts.dart';
 import 'services/kiosk_buttons.dart';
 
 /// Available languages supported by CIVI.
@@ -89,6 +90,12 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen>
           ? CiviLanguage.tamil
           : CiviLanguage.english;
     });
+    _sayLanguage();
+  }
+
+  /// Says the highlighted language aloud ("English" / "தமிழ்"), so it can be chosen without the screen.
+  void _sayLanguage() {
+    CiviPrompts.instance.play(_selectedLanguage == CiviLanguage.english ? 'lang_en' : 'lang_ta');
   }
 
   /// Directly selects a specific language (via touch/click).
@@ -97,6 +104,7 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen>
       setState(() {
         _selectedLanguage = lang;
       });
+      _sayLanguage();
     }
   }
 
