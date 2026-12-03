@@ -1,17 +1,29 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 
 /// HTTP client for the CIVI backend (see backend/API_CONTRACT.md).
 ///
-/// Launch the app with the laptop's Wi-Fi address, for example:
+/// Where the backend is:
+/// - Web app served from the laptop (start_civi.cmd): found automatically. The backend runs on the
+///   same laptop as the page, so port 8000 at the page's own address is used; no rebuild when the
+///   laptop's Wi-Fi address changes.
+/// - Android app, or to override: launch with the laptop's Wi-Fi address, for example
 ///   --dart-define=CIVI_API_BASE_URL=http://192.168.1.20:8000
 /// Optional: --dart-define=CIVI_KIOSK_ID=kiosk-1 (links the session to the kiosk's ESP32, Phase 7).
 class CiviApiService {
   CiviApiService({http.Client? client}) : _http = client ?? http.Client();
 
-  static const baseUrl = String.fromEnvironment('CIVI_API_BASE_URL');
+  static const _configuredBaseUrl = String.fromEnvironment('CIVI_API_BASE_URL');
+
+  /// The backend address ('' = not known: an app build without CIVI_API_BASE_URL).
+  static final String baseUrl = _configuredBaseUrl.isNotEmpty
+      ? _configuredBaseUrl
+      : kIsWeb && Uri.base.host.isNotEmpty && Uri.base.scheme.startsWith('http')
+          ? 'http://${Uri.base.host}:8000'
+          : '';
   static const kioskId = String.fromEnvironment('CIVI_KIOSK_ID', defaultValue: 'kiosk-1');
 
   /// Searching the law, asking Gemini (with retries) and recognising speech can take a while.

@@ -43,10 +43,20 @@ To bridge the information gap between cooperative institutions and ordinary citi
 
 ## ▶️ Running it (development)
 
-1. **Backend + speech service (laptop):** double-click `start_civi.cmd`, or see [backend/README.md](backend/README.md)
-   and [speech_service/README.md](speech_service/README.md) for the one-time setup (Python environments, Gemini key,
-   speech models).
-2. **Flutter app (phone on the same Wi-Fi):**
+1. **Backend + speech service + kiosk web app (laptop):** double-click `start_civi.cmd`, or see
+   [backend/README.md](backend/README.md) and [speech_service/README.md](speech_service/README.md) for the one-time
+   setup (Python environments, Gemini key, speech models).
+2. **Demo in the phone's Chrome (no install):** the "CIVI web app (phone link)" window that `start_civi.cmd` opens
+   shows the link, e.g. `http://10.253.91.26:8080`. Open it on a phone on the same Wi-Fi and tap the page once
+   (to allow sound). The web app finds the backend at the same address, so nothing needs rebuilding when the
+   laptop's Wi-Fi address changes; only the ESP32 needs the new address (the window shows the `server ...` line).
+   Rebuild only after changing the app's code:
+
+   ```powershell
+   flutter build web --no-tree-shake-icons --dart-define=CIVI_APP_AUDIO=false --dart-define=CIVI_APP_SPEAKER=true
+   ```
+
+3. **Android app (phone on the same Wi-Fi):**
 
    ```powershell
    flutter run --dart-define=CIVI_API_BASE_URL=http://<laptop-wifi-ip>:8000
@@ -54,7 +64,7 @@ To bridge the information gap between cooperative institutions and ordinary citi
 
    | Option | Default | Meaning |
    |---|---|---|
-   | `CIVI_API_BASE_URL` | (required) | The laptop's backend address |
+   | `CIVI_API_BASE_URL` | web: the page's own address, port 8000. App: required | The laptop's backend address |
    | `CIVI_KIOSK_ID` | `kiosk-1` | Links the app's conversation to the kiosk's ESP32 (it finds it with `GET /kiosks/{id}/session`) |
    | `CIVI_APP_AUDIO` | `true` | Use the phone's own microphone for voice questions. `false` when the kiosk's ESP32 records |
    | `CIVI_APP_SPEAKER` | same as `CIVI_APP_AUDIO` | The app speaks the answers (also for questions asked at the ESP32). Kiosk: `true`, with a Bluetooth speaker paired to the phone |

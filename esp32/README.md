@@ -26,16 +26,18 @@ Source: `src/main.cpp` (buttons, recording flow, LED, USB commands), `src/mic.cp
 
 ## Run the whole kiosk
 
-1. Laptop: double-click `start_civi.cmd` (backend + speech service).
+1. Laptop: double-click `start_civi.cmd` (backend + speech service + web app).
 2. App with the ESP32 in charge of the microphone and the app speaking:
 
    ```powershell
    flutter run --dart-define=CIVI_API_BASE_URL=http://<laptop-ip>:8000 --dart-define=CIVI_APP_AUDIO=false --dart-define=CIVI_APP_SPEAKER=true
    ```
 
-   For a laptop demo in Chrome: build with the same `--dart-define`s (`flutter build web ...`), then
-   `backend\.venv\Scripts\python.exe -m app.scripts.serve_web` (no caching) and open
-   http://localhost:8080. **Click the page once** (browsers block sound until then).
+   For a demo in Chrome (phone or laptop), no install: open the link shown in the "CIVI web app (phone link)"
+   window (`start_civi.cmd` starts it; build once with
+   `flutter build web --no-tree-shake-icons --dart-define=CIVI_APP_AUDIO=false --dart-define=CIVI_APP_SPEAKER=true`).
+   The web app finds the backend by itself. If the laptop's address changed, type the `server <ip>:8000` line that
+   window shows into the ESP32's serial monitor. **Tap/click the page once** (browsers block sound until then).
    Keep only **one** copy of the app open: copies with the same kiosk ID take each other's conversation.
 
 ## Lessons from testing (2026-12-01)

@@ -8,6 +8,8 @@ The collection remembers which embedding model built it. Vectors from different 
 can't be compared, so after changing CIVI_EMBEDDING_MODEL the database must be rebuilt.
 """
 
+import sys
+import types
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -29,6 +31,25 @@ def _clean_metadata(metadata: dict) -> dict:
     return {k: v for k, v in metadata.items() if v is not None}
 
 
+def _chromadb_without_tracing_export() -> None:
+    """ChromaDB imports an OpenTelemetry tracing exporter that needs gRPC, a native library Windows
+    Smart App Control sometimes blocks (2026-12-03: "DLL load failed while importing cygrpc"), which
+    made the whole knowledge base fail to start. We never export traces, so when the real exporter
+    can't load, give ChromaDB an inert stand-in; nothing else about ChromaDB changes."""
+    name = "opentelemetry.exporter.otlp.proto.grpc.trace_exporter"
+    try:
+        __import__(name)
+    except (ImportError, OSError):
+        stub = types.ModuleType(name)
+
+        class OTLPSpanExporter:
+            def __init__(self, *args, **kwargs):
+                raise RuntimeError("trace export is not available here")
+
+        stub.OTLPSpanExporter = OTLPSpanExporter
+        sys.modules[name] = stub
+
+
 class ModelMismatch(ApiError):
     def __init__(self, built_with: str, configured: str):
         super().__init__(
@@ -41,6 +62,7 @@ class ModelMismatch(ApiError):
 
 class VectorStore:
     def __init__(self, path: Path, embedding_model: str = "unknown"):
+        _chromadb_without_tracing_export()
         import chromadb  # imported here so the rest of the app starts even if ChromaDB can't load
 
         path.mkdir(parents=True, exist_ok=True)
